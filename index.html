@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>パズルRPG</title>
+
+<style>
+body{
+    background:#111;
+    color:white;
+    text-align:center;
+    font-family:sans-serif;
+}
+
+#info{
+    font-size:18px;
+    margin:10px;
+}
+
+#board{
+    margin:auto;
+    display:grid;
+    grid-template-columns: repeat(6, 60px);
+    grid-template-rows: repeat(6, 60px);
+    gap:5px;
+    touch-action:none;
+}
+
+.cell{
+    width:60px;
+    height:60px;
+    border-radius:10px;
+}
+
+.red{background:#ff4d4d;}
+.blue{background:#4da6ff;}
+.green{background:#4dff88;}
+.yellow{background:#ffd24d;}
+.purple{background:#c266ff;}
+
+#combo{
+    font-size:28px;
+    color:gold;
+    height:40px;
+}
+
+#enemy{
+    margin:10px;
+}
+
+#hpbar{
+    width:300px;
+    height:20px;
+    background:#444;
+    margin:auto;
+    border-radius:10px;
+    overflow:hidden;
+}
+
+#hp{
+    height:100%;
+    background:red;
+    width:100%;
+}
+</style>
+</head>
+
+<body>
+
+<h2>⚔️ パズルRPG</h2>
+
+<div id="enemy">
+敵HP
+<div id="hpbar"><div id="hp"></div></div>
+</div>
+
+<div id="info">残り時間: <span id="time">5.0</span> 秒</div>
+<div id="combo"></div>
+<div id="board"></div>
+
+<script>
+
+const colors = ["red","blue","green","yellow","purple"];
+const size = 6;
+
+let board = [];
+
+let dragging=false;
+let lastCell=null;
+
+let time=5.0;
+let timer=null;
+let timerStarted=false;
+
+let comboCount=0;
+
+// ===== 敵 =====
+let enemyHP = 200;
+let maxHP = 200;
+
+// ===== 初期化 =====
+function init(){
+    const boardDiv=document.getElementById("board");
+    boardDiv.innerHTML="";
+    board=[];
+
+    for(let y=0;y<size;y++){
+        let row=[];
+        for(let x=0;x<size;x++){
+            let color=colors[Math.floor(Math.random()*colors.length)];
+            row.push(color);
+
+            let cell=document.createElement("div");
+            cell.className="cell "+color;
+            cell.dataset.x=x;
+            cell.dataset.y=y;
+
+            boardDiv.appendChild(cell);
+        }
+        board.push(row);
+    }
+
+    resetTimer();
+    updateHP();
+}
+
+// ===== HP表示 =====
+function updateHP(){
+    let percent = (enemyHP/maxHP)*100;
+    document.getElementById("hp").style.width = percent + "%";
+}
+
+// ===== タイマー =====
+function resetTimer(){
+    time=5.0;
+    timerStarted=false;
+    document.getElementById("time").textContent=time.toFixed(1);
+    clearInterval(timer);
+}
+
+function startTimer(){
+    if(timerStarted) return;
+    timerStarted=true;
+
+    timer=setInterval(()=>{
+        time-=0.1;
+        document.getElementById("time").textContent=time.toFixed(1);
+
+        if(time<=0){
+            clearInterval(timer);
+            dragging=false;
+            lastCell=null;
+            checkMatches();
+        }
+    },100);
+}
+
+// ===== 描画 =====
+function render(){
+    document.querySelectorAll(".cell").forEach(cell=>{
+        let x=cell.dataset.x;
+        let y=cell.dataset.y;
+        cell.className="cell "+board[y][x];
+    });
+}
+
+// ===== スワップ =====
+function swap(a,b){
+    let x1=a.dataset.x,y1=a.dataset.y;
+    let x2=b.dataset.x,y2=b.dataset.y;
+
+    let temp=board[y1][x1];
+    board[y1][x1]=board[y2][x2];
+    board[y2][x2]=temp;
+
+    render();
+}
+
+// ===== ドラッグ =====
+document.addEventListener("mousedown", e=>{
+    if(e.target.classList.contains("cell")){
+        dragging=true;
+        lastCell=e.target;
+        comboCount=0;
+        startTimer();
+    }
+});
+
+document.addEventListener("mousemove", e=>{
+    if(!dragging) return;
+
+    let target=document.elementFromPoint(e.clientX,e.clientY);
+
+    if(target && target.classList.contains("cell") && target!==lastCell){
+        let dx=Math.abs(target.dataset.x-lastCell.dataset.x);
+        let dy=Math.abs(target.dataset.y-lastCell.dataset.y);
+
+        if(dx+dy===1){
+            swap(lastCell,target);
+            lastCell=target;
+        }
+    }
+});
+
+document.addEventListener("mouseup", ()=>{
+    if(dragging){
+        dragging=false;
+        lastCell=null;
+        clearInterval(timer);
+        checkMatches();
+    }
+});
+
+// スマホ
+document.addEventListener("touchstart", e=>{
+    let t=e.touches[0];
+    let target=document.elementFromPoint(t.clientX,t.clientY);
+    if(target && target.classList.contains("cell")){
+        dragging=true;
+        lastCell=target;
+        comboCount=0;
+        startTimer();
+    }
+});
+
+document.addEventListener("touchmove", e=>{
+    if(!dragging) return;
+    let t=e.touches[0];
+    let target=document.elementFromPoint(t.clientX,t.clientY);
+
+    if(target && target.classList.contains("cell") && target!==lastCell){
+        let dx=Math.abs(target.dataset.x-lastCell.dataset.x);
+        let dy=Math.abs(target.dataset.y-lastCell.dataset.y);
+
+        if(dx+dy===1){
+            swap(lastCell,target);
+            lastCell=target;
+        }
+    }
+});
+
+document.addEventListener("touchend", ()=>{
+    if(dragging){
+        dragging=false;
+        lastCell=null;
+        clearInterval(timer);
+        checkMatches();
+    }
+});
+
+// ===== マッチ =====
+function checkMatches(){
+    let toDelete=[];
+
+    for(let y=0;y<size;y++){
+        let count=1;
+        for(let x=1;x<size;x++){
+            if(board[y][x]===board[y][x-1]) count++;
+            else{
+                if(count>=3){
+                    for(let k=0;k<count;k++) toDelete.push([x-1-k,y]);
+                }
+                count=1;
+            }
+        }
+        if(count>=3){
+            for(let k=0;k<count;k++) toDelete.push([size-1-k,y]);
+        }
+    }
+
+    for(let x=0;x<size;x++){
+        let count=1;
+        for(let y=1;y<size;y++){
+            if(board[y][x]===board[y-1][x]) count++;
+            else{
+                if(count>=3){
+                    for(let k=0;k<count;k++) toDelete.push([x,y-1-k]);
+                }
+                count=1;
+            }
+        }
+        if(count>=3){
+            for(let k=0;k<count;k++) toDelete.push([x,size-1-k]);
+        }
+    }
+
+    if(toDelete.length){
+        comboCount++;
+        document.getElementById("combo").textContent = comboCount + " COMBO!";
+
+        toDelete.forEach(([x,y])=>board[y][x]=null);
+        drop();
+
+        setTimeout(checkMatches,250);
+    }else{
+        // ダメージ計算（高難易度）
+        let damage = comboCount * comboCount * 5; // ←コンボ依存強め
+        enemyHP -= damage;
+
+        if(comboCount < 3){
+            // 低コンボはほぼ意味なし
+            enemyHP += 10; // 回復で難易度UP
+        }
+
+        if(enemyHP <= 0){
+            alert("撃破！！！");
+            enemyHP = maxHP + 50; // 次はさらに強い
+            maxHP = enemyHP;
+        }
+
+        updateHP();
+        document.getElementById("combo").textContent = "ダメージ: " + damage;
+
+        resetTimer();
+    }
+}
+
+// ===== 落下 =====
+function drop(){
+    for(let x=0;x<size;x++){
+        let stack=[];
+        for(let y=size-1;y>=0;y--){
+            if(board[y][x]) stack.push(board[y][x]);
+        }
+        for(let y=size-1;y>=0;y--){
+            board[y][x]=stack.shift() || colors[Math.floor(Math.random()*colors.length)];
+        }
+    }
+    render();
+}
+
+init();
+
+</script>
+
+</body>
+</html>
